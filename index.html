@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zen Dash - Endless Runner</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --accent: #3b82f6;
+            --text: #1e293b;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            background-color: var(--bg-color);
+            color: var(--text);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            overflow: hidden;
+            user-select: none;
+        }
+        #game-container {
+            position: relative;
+            width: 800px;
+            max-width: 95vw;
+        }
+        canvas {
+            background-color: white;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+            display: block;
+            cursor: pointer;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            margin-bottom: 10px;
+            font-weight: 600;
+            font-size: 1.2rem;
+        }
+        #overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 16px;
+            backdrop-filter: blur(4px);
+            transition: opacity 0.3s;
+        }
+        h1 { margin: 0; font-size: 2.5rem; }
+        p { margin: 10px 0 20px; color: #64748b; }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: transform 0.1s;
+        }
+        .btn:active { transform: scale(0.95); }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div class="stats">
+            <span id="score">Score: 0</span>
+            <span id="high-score">Best: 0</span>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+        <div id="overlay">
+            <h1 id="title">Zen Dash</h1>
+            <p id="subtitle">Click or Tap to Jump</p>
+            <button class="btn" onclick="startGame()">Start Running</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const highScoreEl = document.getElementById('high-score');
+        const overlay = document.getElementById('overlay');
+        const title = document.getElementById('title');
+        const subtitle = document.getElementById('subtitle');
+
+        let gameActive = false;
+        let score = 0;
+        let highScore = localStorage.getItem('zenDashHigh') || 0;
+        highScoreEl.innerText = `Best: ${highScore}`;
+
+        // Game Configuration
+        const config = {
+            gravity: 0.6,
+            jumpForce: -12,
+            baseSpeed: 5,
+            speedInc: 0.001
+        };
+
+        let player = {
+            x: 80, y: 0, w: 40, h: 40,
+            vy: 0,
+            grounded: false,
+            color: '#3b82f6'
+        };
+
+        let obstacles = [];
+        let particles = [];
+        let gameSpeed = config.baseSpeed;
+        let frame = 0;
+
+        function resize() {
+            canvas.width = Math.min(window.innerWidth * 0.95, 800);
+            canvas.height = 300;
+            player.y = canvas.height - player.h - 20;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Input
+        window.addEventListener('mousedown', (e) => {
+            if (gameActive && player.grounded) {
+                player.vy = config.jumpForce;
+                player.grounded = false;
+                createParticles(player.x, player.y + player.h, player.color);
+            }
+        });
+
+        function createParticles(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 4,
+                    vy: (Math.random() - 0.5) * 4,
+                    size: Math.random() * 4 + 2,
+                    life: 1,
+                    color
+                });
+            }
+        }
+
+        function startGame() {
+            gameActive = true;
+            score = 0;
+            gameSpeed = config.baseSpeed;
+            obstacles = [];
+            particles = [];
+            overlay.style.opacity = '0';
+            setTimeout(() => overlay.style.display = 'none', 300);
+            animate();
+        }
+
+        function gameOver() {
+            gameActive = false;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('zenDashHigh', highScore);
+                highScoreEl.innerText = `Best: ${highScore}`;
+            }
+            title.innerText = "Game Over";
+            subtitle.innerText = `Final Score: ${score}`;
+            overlay.style.display = 'flex';
+            setTimeout(() => overlay.style.opacity = '1', 10);
+        }
+
+        function animate() {
+            if (!gameActive) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            frame++;
+            gameSpeed += config.speedInc;
+
+            // Physics
+            player.vy += config.gravity;
+            player.y += player.vy;
+
+            const groundY = canvas.height - 20;
+            if (player.y + player.h > groundY) {
+                player.y = groundY - player.h;
+                player.vy = 0;
+                player.grounded = true;
+            }
+
+            // Spawn Obstacles
+            if (frame % Math.max(20, Math.floor(80 - gameSpeed)) === 0) {
+                const height = Math.random() * 30 + 20;
+                obstacles.push({
+                    x: canvas.width,
+                    y: groundY - height,
+                    w: 20,
+                    h: height,
+                    color: '#ef4444'
+                });
+            }
+
+            // Draw Ground
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(canvas.width, groundY);
+            ctx.stroke();
+
+            // Obstacles Logic
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                let o = obstacles[i];
+                o.x -= gameSpeed;
+
+                // Draw Triangle Obstacle
+                ctx.fillStyle = o.color;
+                ctx.beginPath();
+                ctx.moveTo(o.x, o.y + o.h);
+                ctx.lineTo(o.x + o.w / 2, o.y);
+                ctx.lineTo(o.x + o.w, o.y + o.h);
+                ctx.fill();
+
+                // Collision
+                if (player.x < o.x + o.w &&
+                    player.x + player.w > o.x &&
+                    player.y < o.y + o.h &&
+                    player.y + player.h > o.y) {
+                    gameOver();
+                }
+
+                if (o.x < -o.w) {
+                    obstacles.splice(i, 1);
+                    score++;
+                    scoreEl.innerText = `Score: ${score}`;
+                }
+            }
+
+            // Particles
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy;
+                p.life -= 0.02;
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+            ctx.globalAlpha = 1;
+
+            // Draw Player (Clean Blue Cube)
+            ctx.fillStyle = player.color;
+            ctx.beginPath();
+            ctx.roundRect(player.x, player.y, player.w, player.h, 8);
+            ctx.fill();
+            
+            // Player Eyes
+            ctx.fillStyle = 'white';
+            ctx.fillRect(player.x + 25, player.y + 10, 5, 5);
+            ctx.fillRect(player.x + 15, player.y + 10, 5, 5);
+
+            requestAnimationFrame(animate);
+        }
+    </script>
+</body>
+</html>
